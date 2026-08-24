@@ -1,0 +1,380 @@
+diff --git a/build.gradle b/build.gradle
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,6 +1,6 @@
+ plugins {
+-    // see https://fabricmc.net/develop/ for new versions
+-    id 'fabric-loom' version '1.8-SNAPSHOT' apply false
+-    // see https://projects.neoforged.net/neoforged/moddevgradle for new versions
+-    id 'net.neoforged.moddev' version '2.0.62-beta' apply false
++    // 26.2-compatible stable Loom used by the MultiLoader template
++    id 'net.fabricmc.fabric-loom' version '1.16.3' apply false
++    // 26.2-compatible ModDevGradle
++    id 'net.neoforged.moddev' version '2.0.141' apply false
+ }
+diff --git a/settings.gradle b/settings.gradle
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -10,8 +10,7 @@
+                 }
+             }
+             filter {
+-                includeGroup('net.fabricmc')
+-                includeGroup('fabric-loom')
++                includeGroupAndSubgroups('net.fabricmc')
+             }
+         }
+         exclusiveContent {
+@@ -22,14 +21,14 @@
+                 }
+             }
+             filter {
+-                includeGroupAndSubgroups("org.spongepowered")
++                includeGroupAndSubgroups('org.spongepowered')
+             }
+         }
+     }
+ }
+ 
+ plugins {
+-    id 'org.gradle.toolchains.foojay-resolver-convention' version '0.8.0'
++    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+ }
+ 
+ // This should match the folder name of the project, or else IDEA may complain (see https://youtrack.jetbrains.com/issue/IDEA-317606)
+diff --git a/gradle.properties b/gradle.properties
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,13 +1,10 @@
+-# Important Notes:
+-# Every field you add must be added to the root build.gradle expandProps map.
+-
+ # Project
+-version=1.0.0
++version=1.0.1
+ group=games.enchanted.mouseskipfix
+-java_version=21
++java_version=25
+ 
+ # Common
+-minecraft_version=1.21.4
++minecraft_version=26.2
+ mod_name=Inventory Mouse Skipping Fix
+ mod_author=Enchanted_Games
+ mod_id=eg_mouse_skip_fix
+@@ -17,25 +14,21 @@
+ 
+ mod_homepage=https://github.com/Enchanted-Games/inventory-mouse-skip-fix
+ mod_issues=https://github.com/Enchanted-Games/inventory-mouse-skip-fix/issues
+-#mod_source only used in fabric mod json
++# mod_source is only used in fabric.mod.json
+ mod_source=https://github.com/Enchanted-Games/inventory-mouse-skip-fix
+ 
+-minecraft_neoforge_version_range=[1.21.4,)
+-minecraft_fabric_version_range=">=1.21.4"
++minecraft_neoforge_version_range=[26.2,26.3)
++minecraft_fabric_version_range="~26.2"
+ 
+-## This is the version of minecraft that the 'common' project uses, you can find a list of all versions here
+-## https://projects.neoforged.net/neoforged/neoform
+-neo_form_version=1.21.4-20241203.161809
+-# The version of ParchmentMC that is used, see https://parchmentmc.org/docs/getting-started#choose-a-version for new versions
+-parchment_minecraft=1.21.4
+-parchment_version=2024.12.22
++# NeoForm used by the common source set
++neo_form_version=26.2-1
+ 
+ # Fabric
+-fabric_version=0.112.2+1.21.4
+-fabric_loader_version=0.16.9
++fabric_version=0.158.0+26.2
++fabric_loader_version=0.19.3
+ 
+ # NeoForge
+-neoforge_version=21.4.33-beta
++neoforge_version=26.2.0.62
+ neoforge_loader_version_range=[4,)
+ 
+ # Gradle
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,7 +1,9 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-8.10-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.5.0-bin.zip
+ networkTimeout=10000
++retries=0
++retryBackOffMs=500
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+ zipStorePath=wrapper/dists
+diff --git a/buildSrc/src/main/groovy/multiloader-loader.gradle b/buildSrc/src/main/groovy/multiloader-loader.gradle
+--- a/buildSrc/src/main/groovy/multiloader-loader.gradle
++++ b/buildSrc/src/main/groovy/multiloader-loader.gradle
+@@ -3,22 +3,23 @@
+ }
+ 
+ configurations {
+-    commonJava{
++    commonJava {
+         canBeResolved = true
+     }
+-    commonResources{
++    commonResources {
+         canBeResolved = true
+     }
+ }
+ 
+ dependencies {
+     compileOnly(project(':common')) {
+-        capabilities {
+-            requireCapability "$group:$mod_id"
++        def loaderAttribute = Attribute.of('io.github.mcgradleconventions.loader', String)
++        attributes {
++            attribute(loaderAttribute, 'common')
+         }
+     }
+-    commonJava project(path: ':common', configuration: 'commonJava')
+-    commonResources project(path: ':common', configuration: 'commonResources')
++    commonJava(project(path: ':common', configuration: 'commonJava'))
++    commonResources(project(path: ':common', configuration: 'commonResources'))
+ }
+ 
+ tasks.named('compileJava', JavaCompile) {
+diff --git a/common/build.gradle b/common/build.gradle
+--- a/common/build.gradle
++++ b/common/build.gradle
+@@ -10,17 +10,13 @@
+     if (at.exists()) {
+         accessTransformers.from(at.absolutePath)
+     }
+-    parchment {
+-        minecraftVersion = parchment_minecraft
+-        mappingsVersion = parchment_version
+-    }
+ }
+ 
+ dependencies {
+-    compileOnly group: 'org.spongepowered', name: 'mixin', version: '0.8.5'
+-    // fabric and neoforge both bundle mixinextras, so it is safe to use it in common
+-    compileOnly group: 'io.github.llamalad7', name: 'mixinextras-common', version: '0.3.5'
+-    annotationProcessor group: 'io.github.llamalad7', name: 'mixinextras-common', version: '0.3.5'
++    // Fabric and NeoForge 26.2 both bundle this Mixin line.
++    compileOnly('net.fabricmc:sponge-mixin:0.17.3+mixin.0.8.7')
++    // Both loaders bundle MixinExtras.
++    compileOnly(annotationProcessor('io.github.llamalad7:mixinextras-common:0.5.3'))
+ }
+ 
+ configurations {
+@@ -39,3 +35,21 @@
+     commonResources sourceSets.main.resources.sourceDirectories.singleFile
+ }
+ 
++// Distinguish the common variant from Fabric/NeoForge variants on modern Gradle.
++def loaderAttribute = Attribute.of('io.github.mcgradleconventions.loader', String)
++['apiElements', 'runtimeElements', 'sourcesElements', 'javadocElements'].each { variant ->
++    configurations.named(variant) {
++        attributes {
++            attribute(loaderAttribute, 'common')
++        }
++    }
++}
++sourceSets.configureEach {
++    [it.compileClasspathConfigurationName, it.runtimeClasspathConfigurationName].each { variant ->
++        configurations.named(variant) {
++            attributes {
++                attribute(loaderAttribute, 'common')
++            }
++        }
++    }
++}
+diff --git a/fabric/build.gradle b/fabric/build.gradle
+--- a/fabric/build.gradle
++++ b/fabric/build.gradle
+@@ -1,24 +1,18 @@
+ plugins {
+     id 'multiloader-loader'
+-    id 'fabric-loom'
++    id 'net.fabricmc.fabric-loom'
+ }
++
+ dependencies {
+-    minecraft "com.mojang:minecraft:${minecraft_version}"
+-    mappings loom.layered {
+-        officialMojangMappings()
+-        parchment("org.parchmentmc.data:parchment-${parchment_minecraft}:${parchment_version}@zip")
+-    }
+-    modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+-    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_version}"
++    minecraft("com.mojang:minecraft:${minecraft_version}")
++    implementation("net.fabricmc:fabric-loader:${fabric_loader_version}")
++    implementation("net.fabricmc.fabric-api:fabric-api:${fabric_version}")
+ }
+ 
+ loom {
+     def aw = project(':common').file("src/main/resources/${mod_id}.accesswidener")
+     if (aw.exists()) {
+         accessWidenerPath.set(aw)
+-    }
+-    mixin {
+-        defaultRefmapName.set("${mod_id}.refmap.json")
+     }
+     runs {
+         client {
+@@ -35,3 +29,22 @@
+         }
+     }
+ }
++
++// Distinguish Fabric variants on modern Gradle.
++def loaderAttribute = Attribute.of('io.github.mcgradleconventions.loader', String)
++['apiElements', 'runtimeElements', 'sourcesElements', 'javadocElements', 'includeInternal', 'modCompileClasspath'].each { variant ->
++    configurations.named(variant) {
++        attributes {
++            attribute(loaderAttribute, 'fabric')
++        }
++    }
++}
++sourceSets.configureEach {
++    [it.compileClasspathConfigurationName, it.runtimeClasspathConfigurationName].each { variant ->
++        configurations.named(variant) {
++            attributes {
++                attribute(loaderAttribute, 'fabric')
++            }
++        }
++    }
++}
+diff --git a/neoforge/build.gradle b/neoforge/build.gradle
+--- a/neoforge/build.gradle
++++ b/neoforge/build.gradle
+@@ -5,28 +5,28 @@
+ 
+ neoForge {
+     version = neoforge_version
+-    // Automatically enable neoforge AccessTransformers if the file exists
++    // Automatically enable NeoForge AccessTransformers if the file exists
+     def at = project(':common').file('src/main/resources/META-INF/accesstransformer.cfg')
+     if (at.exists()) {
+         accessTransformers.from(at.absolutePath)
+     }
+-    parchment {
+-        minecraftVersion = parchment_minecraft
+-        mappingsVersion = parchment_version
+-    }
+     runs {
+         configureEach {
+             systemProperty('neoforge.enabledGameTestNamespaces', mod_id)
+-            ideName = "NeoForge ${it.name.capitalize()} (${project.path})" // Unify the run config names with fabric
++            ideName = "NeoForge ${it.name.capitalize()} (${project.path})"
+         }
+         client {
+             client()
++            gameDirectory = this.mkdir(this.file('runs/client'))
+         }
+         data {
+             clientData()
++            gameDirectory = this.mkdir(this.file('runs/data'))
+         }
+         server {
+             server()
++            this.file('runs/server').createParentDirectories()
++            gameDirectory = this.mkdir(this.file('runs/server'))
+         }
+     }
+     mods {
+@@ -37,3 +37,22 @@
+ }
+ 
+ sourceSets.main.resources { srcDir 'src/generated/resources' }
++
++// Distinguish NeoForge variants on modern Gradle.
++def loaderAttribute = Attribute.of('io.github.mcgradleconventions.loader', String)
++['apiElements', 'runtimeElements', 'sourcesElements', 'javadocElements'].each { variant ->
++    configurations.named(variant) {
++        attributes {
++            attribute(loaderAttribute, 'neoforge')
++        }
++    }
++}
++sourceSets.configureEach {
++    [it.compileClasspathConfigurationName, it.runtimeClasspathConfigurationName, it.getTaskName(null, 'jarJar')].each { variant ->
++        configurations.named(variant) {
++            attributes {
++                attribute(loaderAttribute, 'neoforge')
++            }
++        }
++    }
++}
+diff --git a/common/src/main/java/games/enchanted/mouseskipfix/mixin/MouseHandlerMixin.java b/common/src/main/java/games/enchanted/mouseskipfix/mixin/MouseHandlerMixin.java
+--- a/common/src/main/java/games/enchanted/mouseskipfix/mixin/MouseHandlerMixin.java
++++ b/common/src/main/java/games/enchanted/mouseskipfix/mixin/MouseHandlerMixin.java
+@@ -22,7 +22,7 @@
+     @Unique
+     private void mouseSkipFix$showDebugToast() {
+         if(Services.PLATFORM.isDevelopmentEnvironment()) {
+-            ToastManager toastmanager = minecraft.getToastManager();
++            ToastManager toastmanager = minecraft.gui.toastManager();
+             SystemToast.addOrUpdate(toastmanager, SystemToast.SystemToastId.PACK_LOAD_FAILURE, Component.literal("ignoreFirstMove: " + this.ignoreFirstMove), Component.literal("ignoreTicks: " + this.mouseSkipFix$ignoreTicks));
+         }
+     }
+diff --git a/common/src/main/resources/eg_mouse_skip_fix.mixins.json b/common/src/main/resources/eg_mouse_skip_fix.mixins.json
+--- a/common/src/main/resources/eg_mouse_skip_fix.mixins.json
++++ b/common/src/main/resources/eg_mouse_skip_fix.mixins.json
+@@ -2,8 +2,7 @@
+   "required": true,
+   "minVersion": "0.8",
+   "package": "games.enchanted.mouseskipfix.mixin",
+-  "refmap": "${mod_id}.refmap.json",
+-  "compatibilityLevel": "JAVA_18",
++  "compatibilityLevel": "JAVA_25",
+   "mixins": [],
+   "client": [
+     "MouseHandlerMixin"
+diff --git a/neoforge/src/main/java/games/enchanted/mouseskipfix/platform/NeoForgePlatformHelper.java b/neoforge/src/main/java/games/enchanted/mouseskipfix/platform/NeoForgePlatformHelper.java
+--- a/neoforge/src/main/java/games/enchanted/mouseskipfix/platform/NeoForgePlatformHelper.java
++++ b/neoforge/src/main/java/games/enchanted/mouseskipfix/platform/NeoForgePlatformHelper.java
+@@ -2,7 +2,7 @@
+ 
+ import games.enchanted.mouseskipfix.platform.services.IPlatformHelper;
+ import net.neoforged.fml.ModList;
+-import net.neoforged.fml.loading.FMLLoader;
++import net.neoforged.fml.loading.FMLEnvironment;
+ import net.neoforged.fml.loading.FMLPaths;
+ 
+ import java.nio.file.Path;
+@@ -11,7 +11,6 @@
+ 
+     @Override
+     public String getPlatformName() {
+-
+         return "NeoForge";
+     }
+ 
+@@ -22,7 +21,7 @@
+ 
+     @Override
+     public boolean isDevelopmentEnvironment() {
+-        return !FMLLoader.isProduction();
++        return !FMLEnvironment.isProduction();
+     }
+ 
+     @Override
+diff --git a/fabric/src/main/resources/fabric.mod.json b/fabric/src/main/resources/fabric.mod.json
+--- a/fabric/src/main/resources/fabric.mod.json
++++ b/fabric/src/main/resources/fabric.mod.json
+@@ -14,7 +14,7 @@
+     },
+     "license": "${license}",
+     "icon": "${mod_id}.png",
+-    "environment": "*",
++    "environment": "client",
+     "entrypoints": {
+         "main": [
+             "games.enchanted.mouseskipfix.MouseSkipFixFabricEntrypoint"
+@@ -30,4 +30,3 @@
+         "java": ">=${java_version}"
+     }
+ }
+-  
